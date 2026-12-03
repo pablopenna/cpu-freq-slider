@@ -227,7 +227,7 @@ fn parse_key_code_with_modifiers(
 }
 
 pub fn key_event_to_string(key_event: &KeyEvent) -> String {
-    let char;
+    let char: String;
     let key_code = match key_event.code {
         KeyCode::Backspace => "backspace",
         KeyCode::Enter => "enter",
@@ -447,8 +447,6 @@ fn parse_color(s: &str) -> Option<Color> {
 
 #[cfg(test)]
 mod tests {
-    use pretty_assertions::assert_eq;
-
     use super::*;
 
     #[test]

@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+#[allow(unused_imports)]
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},

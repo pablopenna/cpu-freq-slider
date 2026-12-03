@@ -5,10 +5,25 @@ use ratatui::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{action::Action, config::Config, tui::Event};
+use crate::{
+    action::Action,
+    components::{counter::Counter, fps::FpsCounter, home::Home},
+    config::Config,
+    tui::Event,
+};
 
+pub mod counter;
 pub mod fps;
 pub mod home;
+
+pub fn get_components() -> Vec<Box<dyn Component>> {
+    // order here decides rendering order.
+    vec![
+        Box::new(Counter::new()),
+        Box::new(Home::new()),
+        Box::new(FpsCounter::default()),
+    ]
+}
 
 /// `Component` is a trait that represents a visual and interactive element of the user interface.
 ///
