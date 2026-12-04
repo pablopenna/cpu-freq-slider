@@ -1,0 +1,90 @@
+use crossterm::event::KeyEvent;
+use ratatui::{layout::Flex, prelude::*, widgets::*};
+use tokio::sync::mpsc::UnboundedSender;
+use tui_slider::{Slider, SliderOrientation, SliderState};
+
+use super::Component;
+use crate::{action::Action, config::Config};
+
+#[derive(Default)]
+pub struct CpuSliders {
+    command_tx: Option<UnboundedSender<Action>>,
+    config: Config,
+}
+
+impl CpuSliders {
+    pub fn new() -> Self {
+        Self {
+            ..Default::default()
+        }
+    }
+}
+
+impl Component for CpuSliders {
+    fn register_action_handler(&mut self, tx: UnboundedSender<Action>) -> color_eyre::Result<()> {
+        self.command_tx = Some(tx.clone());
+        Ok(())
+    }
+
+    fn register_config_handler(&mut self, config: Config) -> color_eyre::Result<()> {
+        self.config = config;
+        Ok(())
+    }
+
+    fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
+        Ok(None)
+    }
+
+    fn handle_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<Option<Action>> {
+        Ok(None)
+    }
+
+    fn draw(&mut self, frame: &mut Frame, area: Rect) -> color_eyre::Result<()> {
+        let outer_block = Block::new().style(Style::default());
+        let outer_block_inner_area = outer_block.inner(area);
+        let [inner_block_area] = Layout::vertical(vec![Constraint::Fill(1); 1])
+            .flex(layout::Flex::Center)
+            .areas(outer_block_inner_area);
+
+        let inner_block = Block::new().style(Style::default());
+        let inner_block_inner_area = inner_block.inner(inner_block_area);
+
+        let [sliders_area] = Layout::vertical([Constraint::Length(5)])
+            .flex(Flex::Center)
+            .areas(inner_block_inner_area);
+
+        let [top, _space_between, bottom] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Length(1),
+        ])
+        .areas(sliders_area);
+
+        let [top] = Layout::horizontal([Constraint::Percentage(80)])
+            .flex(Flex::Center)
+            .areas(top);
+
+        let [bottom] = Layout::horizontal([Constraint::Percentage(80)])
+            .flex(Flex::Center)
+            .areas(bottom);
+
+        let max_slider_state = SliderState::new(200.0, 0.0, 255.0);
+        let max_slider = Slider::from_state(&max_slider_state)
+            .orientation(SliderOrientation::Horizontal)
+            .label("Max")
+            .show_value(true);
+
+        let min_slider_state = SliderState::new(70.0, 0.0, 255.0);
+        let min_slider = Slider::from_state(&min_slider_state)
+            .orientation(SliderOrientation::Horizontal)
+            .label("Min")
+            .show_value(true);
+
+        frame.render_widget(outer_block, area);
+        frame.render_widget(inner_block, inner_block_area);
+        frame.render_widget(max_slider, top);
+        frame.render_widget(min_slider, bottom);
+
+        Ok(())
+    }
+}
