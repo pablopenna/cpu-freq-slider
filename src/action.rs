@@ -17,4 +17,5 @@ pub enum Action {
     SwitchSlider,
     IncreaseSlider,
     DecreaseSlider,
+    Reset,
 }

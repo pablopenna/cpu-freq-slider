@@ -1,9 +1,14 @@
-use crossterm::event::KeyEvent;
 use ratatui::{layout::Flex, prelude::*, widgets::*};
 use tokio::sync::mpsc::UnboundedSender;
 use tui_slider::{Slider, SliderOrientation, SliderState};
 
 use super::Component;
+use crate::domain::cpu_frequency_manager::{
+    get_current_max_frequency, get_current_min_frequency, get_max_supported_frequency,
+    get_min_supported_frequency, reset_frecuencies, set_current_max_frequency,
+    set_current_min_frequency,
+};
+use crate::domain::frequency::Frecuency;
 use crate::{action::Action, app::Mode, config::Config};
 
 #[derive(Default, PartialEq)]
@@ -17,14 +22,105 @@ enum FocusedSlider {
 pub struct CpuSliders {
     command_tx: Option<UnboundedSender<Action>>,
     config: Config,
+
     focused_slider: FocusedSlider,
+
+    max_slider_state: SliderState,
+    min_slider_state: SliderState,
+
+    max_supported_freq: Frecuency,
+    min_supported_freq: Frecuency,
+    max_current_freq: Frecuency,
+    min_current_freq: Frecuency,
 }
 
 impl CpuSliders {
     pub fn new() -> Self {
-        Self {
+        let mut instance = Self {
             ..Default::default()
+        };
+        instance.sliders_initial_setup();
+        let _ = instance.load_data_from_manager();
+        instance
+    }
+
+    fn sliders_initial_setup(&mut self) {
+        self.max_slider_state.set_step(1_000_000.0);
+        self.min_slider_state.set_step(1_000_000.0);
+    }
+
+    fn load_data_from_manager(&mut self) -> color_eyre::Result<()> {
+        self.max_current_freq = get_current_max_frequency();
+        self.min_current_freq = get_current_min_frequency();
+        self.max_supported_freq = get_max_supported_frequency();
+        self.min_supported_freq = get_min_supported_frequency();
+
+        self.max_slider_state
+            .set_max(self.max_supported_freq.to_khz().into());
+        self.max_slider_state
+            .set_min(self.min_supported_freq.to_khz().into());
+        self.max_slider_state
+            .set_value(self.max_current_freq.to_khz().into());
+
+        self.min_slider_state
+            .set_max(self.max_supported_freq.to_khz().into());
+        self.min_slider_state
+            .set_min(self.min_supported_freq.to_khz().into());
+        self.min_slider_state
+            .set_value(self.min_current_freq.to_khz().into());
+
+        Ok(())
+    }
+
+    fn on_toggle_sliders(&mut self) {
+        if self.focused_slider == FocusedSlider::Max {
+            self.focused_slider = FocusedSlider::Min
+        } else {
+            self.focused_slider = FocusedSlider::Max
         }
+    }
+
+    fn _get_active_slider(&self) -> &SliderState {
+        if self.focused_slider == FocusedSlider::Max {
+            &self.max_slider_state
+        } else {
+            &self.min_slider_state
+        }
+    }
+
+    fn get_active_slider_mut(&mut self) -> &mut SliderState {
+        if self.focused_slider == FocusedSlider::Max {
+            &mut self.max_slider_state
+        } else {
+            &mut self.min_slider_state
+        }
+    }
+
+    fn on_increase_slider(&mut self) -> color_eyre::Result<()> {
+        let slider = self.get_active_slider_mut();
+        slider.step_up();
+        let new_frequency = Frecuency::new(slider.value() as u32);
+
+        if new_frequency.to_khz() >= get_current_min_frequency().to_khz() {
+            set_current_max_frequency(new_frequency)?;
+        } else {
+            slider.step_down();
+        }
+
+        Ok(())
+    }
+
+    fn on_decrease_slider(&mut self) -> color_eyre::Result<()> {
+        let slider = self.get_active_slider_mut();
+        slider.step_down();
+        let new_frequency = Frecuency::new(slider.value() as u32);
+
+        if new_frequency.to_khz() <= get_current_max_frequency().to_khz() {
+            set_current_min_frequency(new_frequency)?;
+        } else {
+            slider.step_up();
+        }
+        Ok(())
     }
 }
 
@@ -42,18 +138,20 @@ impl Component for CpuSliders {
     fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
         match action {
             Action::SwitchSlider => {
-                if self.focused_slider == FocusedSlider::Max {
-                    self.focused_slider = FocusedSlider::Min
-                } else {
-                    self.focused_slider = FocusedSlider::Max
-                }
+                self.on_toggle_sliders();
+            }
+            Action::IncreaseSlider => {
+                self.on_increase_slider()?;
+            }
+            Action::DecreaseSlider => {
+                self.on_decrease_slider()?;
+            }
+            Action::Reset => {
+                reset_frecuencies()?;
+                self.load_data_from_manager()?;
             }
             _ => {}
         }
-        Ok(None)
-    }
-
-    fn handle_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<Option<Action>> {
         Ok(None)
     }
 
@@ -91,8 +189,7 @@ impl Component for CpuSliders {
         let focused_style = self.config.slider_style(Mode::Home, true);
         let unfocused_style = self.config.slider_style(Mode::Home, false);
 
-        let max_slider_state = SliderState::new(200.0, 0.0, 255.0);
-        let max_slider = Slider::from_state(&max_slider_state)
+        let max_slider = Slider::from_state(&self.max_slider_state)
             .orientation(SliderOrientation::Horizontal)
             .label("Max")
             .show_value(true)
@@ -102,8 +199,7 @@ impl Component for CpuSliders {
                 &unfocused_style
             });
 
-        let min_slider_state = SliderState::new(70.0, 0.0, 255.0);
-        let min_slider = Slider::from_state(&min_slider_state)
+        let min_slider = Slider::from_state(&self.min_slider_state)
             .orientation(SliderOrientation::Horizontal)
             .label("Min")
             .show_value(true)

@@ -7,27 +7,20 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
     action::Action,
-    components::{
-        container::Container, counter::Counter, cpu_sliders::CpuSliders, fps::FpsCounter,
-        home::Home,
-    },
+    components::{container::Container, cpu_sliders::CpuSliders, fps::FpsCounter},
     config::Config,
     tui::Event,
 };
 
 pub mod container;
-pub mod counter;
 pub mod cpu_sliders;
 pub mod fps;
-pub mod home;
 
 pub fn get_components() -> Vec<Box<dyn Component>> {
     // order here decides rendering order.
     vec![
-        // Box::new(Counter::new()),
-        // Box::new(Home::new()),
-        // Box::new(FpsCounter::default()),
         Box::new(Container::new(vec![Box::new(CpuSliders::new())])),
+        Box::new(FpsCounter::default()),
     ]
 }
 

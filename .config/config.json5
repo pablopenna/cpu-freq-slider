@@ -13,6 +13,7 @@
       "<Left>": "DecreaseSlider",
       "<h>": "DecreaseSlider",
       "<l>": "IncreaseSlider",
+      "<r>": "Reset",
     },
   },
   "styles": {
