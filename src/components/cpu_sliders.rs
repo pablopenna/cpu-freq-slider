@@ -4,12 +4,20 @@ use tokio::sync::mpsc::UnboundedSender;
 use tui_slider::{Slider, SliderOrientation, SliderState};
 
 use super::Component;
-use crate::{action::Action, config::Config};
+use crate::{action::Action, app::Mode, config::Config};
+
+#[derive(Default, PartialEq)]
+enum FocusedSlider {
+    Min,
+    #[default]
+    Max,
+}
 
 #[derive(Default)]
 pub struct CpuSliders {
     command_tx: Option<UnboundedSender<Action>>,
     config: Config,
+    focused_slider: FocusedSlider,
 }
 
 impl CpuSliders {
@@ -32,6 +40,16 @@ impl Component for CpuSliders {
     }
 
     fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
+        match action {
+            Action::SwitchSlider => {
+                if self.focused_slider == FocusedSlider::Max {
+                    self.focused_slider = FocusedSlider::Min
+                } else {
+                    self.focused_slider = FocusedSlider::Max
+                }
+            }
+            _ => {}
+        }
         Ok(None)
     }
 
@@ -60,30 +78,54 @@ impl Component for CpuSliders {
         ])
         .areas(sliders_area);
 
-        let [top] = Layout::horizontal([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(top);
+        let [rect_top_mark, rect_top_slider] =
+            Layout::horizontal([Constraint::Length(4), Constraint::Percentage(80)])
+                .flex(Flex::Center)
+                .areas(top);
 
-        let [bottom] = Layout::horizontal([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(bottom);
+        let [rect_bottom_mark, rect_bottom_slider] =
+            Layout::horizontal([Constraint::Length(4), Constraint::Percentage(80)])
+                .flex(Flex::Center)
+                .areas(bottom);
+
+        let focused_style = self.config.slider_style(Mode::Home, true);
+        let unfocused_style = self.config.slider_style(Mode::Home, false);
 
         let max_slider_state = SliderState::new(200.0, 0.0, 255.0);
         let max_slider = Slider::from_state(&max_slider_state)
             .orientation(SliderOrientation::Horizontal)
             .label("Max")
-            .show_value(true);
+            .show_value(true)
+            .style(if self.focused_slider == FocusedSlider::Max {
+                &focused_style
+            } else {
+                &unfocused_style
+            });
 
         let min_slider_state = SliderState::new(70.0, 0.0, 255.0);
         let min_slider = Slider::from_state(&min_slider_state)
             .orientation(SliderOrientation::Horizontal)
             .label("Min")
-            .show_value(true);
+            .show_value(true)
+            .style(if self.focused_slider == FocusedSlider::Min {
+                &focused_style
+            } else {
+                &unfocused_style
+            });
 
         frame.render_widget(outer_block, area);
         frame.render_widget(inner_block, inner_block_area);
-        frame.render_widget(max_slider, top);
-        frame.render_widget(min_slider, bottom);
+        frame.render_widget(max_slider, rect_top_slider);
+        frame.render_widget(min_slider, rect_bottom_slider);
+
+        frame.render_widget(
+            Paragraph::new(">"),
+            if self.focused_slider == FocusedSlider::Max {
+                rect_top_mark
+            } else {
+                rect_bottom_mark
+            },
+        );
 
         Ok(())
     }

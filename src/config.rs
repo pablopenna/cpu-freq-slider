@@ -7,6 +7,7 @@ use directories::ProjectDirs;
 use ratatui::style::{Color, Modifier, Style};
 use serde::{Deserialize, de::Deserializer};
 use tracing::error;
+use tui_slider::SliderStyle;
 
 use crate::{action::Action, app::Mode};
 
@@ -91,6 +92,35 @@ impl Config {
         }
 
         Ok(cfg)
+    }
+
+    /// Look up a style for `mode` by key, if present.
+    pub fn style(&self, mode: Mode, key: &str) -> Option<Style> {
+        self.styles.0.get(&mode)?.get(key).copied()
+    }
+
+    /// Resolve a slider style from
+    /// `styles.<mode>.slider_<focused|unfocused>_<filled|empty|handle>`.
+    pub fn slider_style(&self, mode: Mode, focused: bool) -> SliderStyle {
+        let (prefix, fallback) = if focused {
+            ("slider_focused", (Color::Cyan, Color::Gray, Color::White))
+        } else {
+            (
+                "slider_unfocused",
+                (Color::DarkGray, Color::Gray, Color::Gray),
+            )
+        };
+
+        let color = |part: &str, default: Color| {
+            self.style(mode, &format!("{prefix}_{part}"))
+                .and_then(|style| style.fg)
+                .unwrap_or(default)
+        };
+
+        SliderStyle::custom("themed")
+            .filled_color(color("filled", fallback.0))
+            .empty_color(color("empty", fallback.1))
+            .handle_color(color("handle", fallback.2))
     }
 }
 
@@ -396,6 +426,8 @@ fn parse_color(s: &str) -> Option<Color> {
             .parse::<u8>()
             .unwrap_or_default();
         Some(Color::Indexed(c))
+    } else if s == "darkgray" || s == "dark gray" {
+        Some(Color::DarkGray)
     } else if s.contains("gray") {
         let c = 232
             + s.trim_start_matches("gray")
