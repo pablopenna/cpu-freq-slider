@@ -6,7 +6,7 @@ pub(crate) enum FrecuencyUnit {
     GHz,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Copy)]
 pub(crate) struct Frecuency {
     khz: FrecuencyValue,
 }

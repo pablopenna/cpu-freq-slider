@@ -3,6 +3,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tui_slider::{Slider, SliderOrientation, SliderState};
 
 use crate::components::Component;
+use crate::components::cpu_sliders::step_size_manager::StepSizeManager;
 use crate::domain::core_frequency_manager::{
     get_current_max_frequency, get_current_min_frequency, get_max_supported_frequency,
     get_min_supported_frequency, reset_frecuencies, set_current_max_frequency,
@@ -32,6 +33,8 @@ pub struct CpuSliders {
     min_supported_freq: Frecuency,
     max_current_freq: Frecuency,
     min_current_freq: Frecuency,
+
+    step_size_manager: StepSizeManager,
 }
 
 impl CpuSliders {
@@ -39,14 +42,16 @@ impl CpuSliders {
         let mut instance = Self {
             ..Default::default()
         };
-        instance.sliders_initial_setup();
+        instance.update_sliders_step_size();
         let _ = instance.load_data_from_manager();
         instance
     }
 
-    fn sliders_initial_setup(&mut self) {
-        self.max_slider_state.set_step(1_000_000.0);
-        self.min_slider_state.set_step(1_000_000.0);
+    fn update_sliders_step_size(&mut self) {
+        self.max_slider_state
+            .set_step(self.step_size_manager.get_step_size().into());
+        self.min_slider_state
+            .set_step(self.step_size_manager.get_step_size().into());
     }
 
     fn load_data_from_manager(&mut self) -> color_eyre::Result<()> {
@@ -108,11 +113,11 @@ impl CpuSliders {
         }
 
         if focus == FocusedSlider::Min
-            && new_frequency.get_khz() > get_current_max_frequency().get_khz()
+            && new_frequency.get_khz() <= get_current_max_frequency().get_khz()
         {
             set_current_min_frequency(new_frequency)?;
         } else {
-            slider.step_down();
+            set_current_min_frequency(get_current_max_frequency())?;
         }
 
         Ok(())
@@ -130,11 +135,11 @@ impl CpuSliders {
         }
 
         if focus == FocusedSlider::Max
-            && new_frequency.get_khz() < get_current_min_frequency().get_khz()
+            && new_frequency.get_khz() >= get_current_min_frequency().get_khz()
         {
             set_current_max_frequency(new_frequency)?;
         } else {
-            slider.step_up();
+            set_current_max_frequency(get_current_min_frequency())?;
         }
 
         Ok(())
@@ -167,8 +172,13 @@ impl Component for CpuSliders {
                 reset_frecuencies()?;
                 self.load_data_from_manager()?;
             }
+            Action::CycleStepSize => {
+                self.step_size_manager.on_cycle_step_size();
+                self.update_sliders_step_size();
+            }
             _ => {}
         }
+
         Ok(None)
     }
 
