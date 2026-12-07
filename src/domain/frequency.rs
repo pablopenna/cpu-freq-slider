@@ -1,5 +1,10 @@
-type FrecuencyValue = u32;
-type GigaFrecuencyValue = f32;
+pub(crate) type FrecuencyValue = u32;
+
+pub(crate) enum FrecuencyUnit {
+    KHz,
+    MHz,
+    GHz,
+}
 
 #[derive(Default, Clone)]
 pub(crate) struct Frecuency {
@@ -11,27 +16,20 @@ impl Frecuency {
         Self { khz }
     }
 
-    pub(crate) fn to_khz(&self) -> FrecuencyValue {
+    pub(crate) fn get_khz(&self) -> FrecuencyValue {
         self.khz
     }
 
-    pub(crate) fn to_mhz(&self) -> FrecuencyValue {
-        self.khz / 1_000
+    pub(crate) fn to_display_khz(&self) -> String {
+        self.khz.to_string()
     }
 
-    pub(crate) fn to_ghz(&self) -> GigaFrecuencyValue {
-        self.khz as GigaFrecuencyValue / 1_000_000.0
+    pub(crate) fn to_display_mhz(&self) -> String {
+        (self.khz / 1_000).to_string()
     }
 
-    pub(crate) fn from_mhz(&mut self, value: FrecuencyValue) {
-        self.khz = value * 1_000
-    }
-
-    pub(crate) fn from_ghz(&mut self, value: GigaFrecuencyValue) {
-        self.khz = value as FrecuencyValue * 1_000_000
-    }
-
-    pub(crate) fn from_khz(&mut self, value: FrecuencyValue) {
-        self.khz = value
+    pub(crate) fn to_display_ghz(&self) -> String {
+        let ghz = self.khz as f32 / 1_000_000.0;
+        format!("{ghz:.1}")
     }
 }
