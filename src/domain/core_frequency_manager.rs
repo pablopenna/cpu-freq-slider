@@ -2,7 +2,7 @@ use color_eyre::eyre::{Ok, bail};
 use std::{
     fs::{self, OpenOptions},
     io::ErrorKind,
-    sync::{LazyLock, Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
 
 use crate::domain::frequency::{Frecuency, FrecuencyValue};
@@ -18,6 +18,7 @@ const MAX_CURRENT_FREQUENCY_PATH: &'static str =
 
 #[derive(Default)]
 pub(crate) struct CoreFrequencyManager {
+    dry_run: bool,
     current_max_frequency: Frecuency,
     current_min_frequency: Frecuency,
     initial_max_frequency: Frecuency,
@@ -27,12 +28,13 @@ pub(crate) struct CoreFrequencyManager {
 }
 
 impl CoreFrequencyManager {
-    fn new() -> color_eyre::Result<Self> {
+    fn new(dry_run: bool) -> color_eyre::Result<Self> {
         let mut me = Self {
+            dry_run,
             ..Default::default()
         };
         me.load()?;
-        if !can_write(MIN_CURRENT_FREQUENCY_PATH) {
+        if !dry_run && !can_write(MIN_CURRENT_FREQUENCY_PATH) {
             bail!("Cannot write to needed files, run as sudo");
         }
         Ok(me)
@@ -48,6 +50,44 @@ impl CoreFrequencyManager {
         self.supported_max_frequency = read_freq_file(MAX_SUPPORTED_FREQUENCY_PATH)?;
         self.supported_min_frequency = read_freq_file(MIN_SUPPORTED_FREQUENCY_PATH)?;
         Ok(())
+    }
+
+    fn clamp(&self, frequency: Frecuency) -> Frecuency {
+        Frecuency::new(
+            frequency
+                .get_khz()
+                .max(self.supported_min_frequency.get_khz())
+                .min(self.supported_max_frequency.get_khz()),
+        )
+    }
+
+    fn set_min(&mut self, frequency: Frecuency) -> color_eyre::Result<()> {
+        let clamped_frequency = self.clamp(frequency);
+
+        self.write(MIN_CURRENT_FREQUENCY_PATH, clamped_frequency)?;
+        self.current_min_frequency = clamped_frequency;
+        Ok(())
+    }
+
+    fn set_max(&mut self, frequency: Frecuency) -> color_eyre::Result<()> {
+        let clamped_frequency = self.clamp(frequency);
+
+        self.write(MAX_CURRENT_FREQUENCY_PATH, clamped_frequency)?;
+        self.current_max_frequency = clamped_frequency;
+        Ok(())
+    }
+
+    fn reset(&mut self) -> color_eyre::Result<()> {
+        self.set_min(self.initial_min_frequency)?;
+        self.set_max(self.initial_max_frequency)?;
+        Ok(())
+    }
+
+    fn write(&self, file_path: &'static str, value: Frecuency) -> color_eyre::Result<()> {
+        if self.dry_run {
+            return Ok(());
+        }
+        write_freq_file(file_path, value)
     }
 }
 
@@ -72,12 +112,25 @@ fn can_write(path: &str) -> bool {
     }
 }
 
-static CPU_FREQUENCY_MANAGER: LazyLock<Mutex<CoreFrequencyManager>> = LazyLock::new(|| {
-    Mutex::new(CoreFrequencyManager::new().expect("failed to load CPU frequency manager"))
-});
+static CPU_FREQUENCY_MANAGER: OnceLock<Mutex<CoreFrequencyManager>> = OnceLock::new();
+
+pub fn init(dry_run: bool) -> color_eyre::Result<()> {
+    CPU_FREQUENCY_MANAGER
+        .set(Mutex::new(CoreFrequencyManager::new(dry_run)?))
+        .map_err(|_| color_eyre::eyre::eyre!("CPU frequency manager already initialized"))?;
+    Ok(())
+}
 
 fn freq_manager() -> MutexGuard<'static, CoreFrequencyManager> {
-    CPU_FREQUENCY_MANAGER.lock().expect("mutex poisoned")
+    CPU_FREQUENCY_MANAGER
+        .get()
+        .expect("cpu frequency manager not initialized")
+        .lock()
+        .expect("mutex poisoned")
+}
+
+pub fn is_dry_run() -> bool {
+    freq_manager().dry_run
 }
 
 pub fn get_min_supported_frequency() -> Frecuency {
@@ -97,34 +150,13 @@ pub fn get_current_max_frequency() -> Frecuency {
 }
 
 pub fn set_current_min_frequency(frequency: Frecuency) -> color_eyre::Result<()> {
-    let clamped_value = frequency
-        .get_khz()
-        .max(get_min_supported_frequency().get_khz())
-        .min(get_max_supported_frequency().get_khz());
-    let clamped_frequency = Frecuency::new(clamped_value);
-
-    write_freq_file(MIN_CURRENT_FREQUENCY_PATH, clamped_frequency)?;
-    freq_manager().current_min_frequency = clamped_frequency;
-    Ok(())
+    freq_manager().set_min(frequency)
 }
 
 pub fn set_current_max_frequency(frequency: Frecuency) -> color_eyre::Result<()> {
-    let clamped_value = frequency
-        .get_khz()
-        .max(get_min_supported_frequency().get_khz())
-        .min(get_max_supported_frequency().get_khz());
-    let clamped_frequency = Frecuency::new(clamped_value);
-
-    write_freq_file(MAX_CURRENT_FREQUENCY_PATH, clamped_frequency)?;
-    freq_manager().current_max_frequency = clamped_frequency;
-    Ok(())
+    freq_manager().set_max(frequency)
 }
 
 pub fn reset_frecuencies() -> color_eyre::Result<()> {
-    let initial_min = freq_manager().initial_min_frequency;
-    set_current_min_frequency(initial_min)?;
-
-    let initial_max = freq_manager().initial_max_frequency;
-    set_current_max_frequency(initial_max)?;
-    Ok(())
+    freq_manager().reset()
 }

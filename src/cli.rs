@@ -14,7 +14,7 @@ pub struct Cli {
     pub frame_rate: f64,
 
     /// If true, do not write to system files
-    #[arg(short, long, value_name = "BOOL", default_value_t = false)]
+    #[arg(short, long)]
     pub dry_run: bool,
 }
 

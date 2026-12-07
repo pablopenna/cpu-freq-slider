@@ -29,8 +29,6 @@ pub struct Config {
     pub keybindings: KeyBindings,
     #[serde(default)]
     pub styles: Styles,
-    #[serde(skip)] // skip so that if it is not present in the config.json5 the app does not crash
-    pub is_dry_run: bool,
 }
 
 pub static PROJECT_NAME: LazyLock<String> =
