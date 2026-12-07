@@ -7,13 +7,17 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
     action::Action,
-    components::{container::Container, cpu_sliders::cpu_sliders::CpuSliders, fps::FpsCounter},
+    components::{
+        container::Container, cpu_sliders::cpu_sliders::CpuSliders, debug_info::DebugInfo,
+        fps::FpsCounter,
+    },
     config::Config,
     tui::Event,
 };
 
 pub(crate) mod container;
 pub(crate) mod cpu_sliders;
+pub(crate) mod debug_info;
 pub(crate) mod fps;
 
 pub fn get_components() -> Vec<Box<dyn Component>> {
@@ -21,6 +25,7 @@ pub fn get_components() -> Vec<Box<dyn Component>> {
     vec![
         Box::new(Container::new(vec![Box::new(CpuSliders::new())])),
         Box::new(FpsCounter::default()),
+        Box::new(DebugInfo::default()),
     ]
 }
 

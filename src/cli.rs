@@ -12,6 +12,10 @@ pub struct Cli {
     /// Frame rate, i.e. number of frames per second
     #[arg(short, long, value_name = "FLOAT", default_value_t = 60.0)]
     pub frame_rate: f64,
+
+    /// If true, do not write to system files
+    #[arg(short, long, value_name = "BOOL", default_value_t = false)]
+    pub dry_run: bool,
 }
 
 const VERSION_MESSAGE: &str = concat!(

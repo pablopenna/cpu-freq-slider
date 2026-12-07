@@ -15,6 +15,7 @@ pub struct App {
     config: Config,
     tick_rate: f64,
     frame_rate: f64,
+    dry_run: bool,
     components: Vec<Box<dyn Component>>,
     should_quit: bool,
     should_suspend: bool,
@@ -31,11 +32,12 @@ pub enum Mode {
 }
 
 impl App {
-    pub fn new(tick_rate: f64, frame_rate: f64) -> color_eyre::Result<Self> {
+    pub fn new(tick_rate: f64, frame_rate: f64, dry_run: bool) -> color_eyre::Result<Self> {
         let (action_tx, action_rx) = mpsc::unbounded_channel();
-        Ok(Self {
+        let mut instance = Self {
             tick_rate,
             frame_rate,
+            dry_run,
             components: get_components(),
             should_quit: false,
             should_suspend: false,
@@ -44,12 +46,14 @@ impl App {
             last_tick_key_events: Vec::new(),
             action_tx,
             action_rx,
-        })
+        };
+        instance.config.is_dry_run = dry_run;
+        Ok(instance)
     }
 
     pub async fn run(&mut self) -> color_eyre::Result<()> {
         let mut tui = Tui::new()?
-            // .mouse(true) // uncomment this line to enable mouse support
+            .mouse(true)
             .tick_rate(self.tick_rate)
             .frame_rate(self.frame_rate);
         tui.enter()?;
